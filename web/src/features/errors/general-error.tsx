@@ -17,9 +17,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useNavigate, useRouter } from '@tanstack/react-router'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Button } from '@/components/ui/button'
+import { CiStatusPage } from '@/components/layout/components/ci-status-page'
 import { cn } from '@/lib/utils'
 
 const FEEDBACK_URL = 'https://github.com/QuantumNous/new-api/issues'
@@ -45,6 +46,28 @@ export function GeneralError({
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { history } = useRouter()
+  useEffect(() => {
+    if (
+      !(error instanceof Error) ||
+      (error.name !== 'ChunkLoadError' &&
+        !/^Loading (CSS )?chunk .+ failed\./.test(error.message))
+    ) {
+      return
+    }
+
+    // Recover only when the failed route is displayed, never on intent preload.
+    // Keep the marker across reloads so a persistent failure shows this page.
+    try {
+      const key = `tanstack_router_reload:${error.message}`
+      if (sessionStorage.getItem(key)) return
+      sessionStorage.setItem(key, '1')
+    } catch {
+      // Without a persistent marker, reloading could loop indefinitely.
+      return
+    }
+    window.location.reload()
+  }, [error])
+
   const status = getHttpStatus(error)
   const isRateLimited = status === 429
   const title = isRateLimited
@@ -54,46 +77,58 @@ export function GeneralError({
     ? t('Please wait a moment before trying again.')
     : t('Please try again later.')
 
-  return (
-    <div className={cn('h-svh w-full', className)}>
-      <div className='m-auto flex h-full w-full flex-col items-center justify-center gap-2'>
-        {!minimal && (
-          <h1 className='text-[7rem] leading-tight font-bold'>
-            {status ?? 500}
-          </h1>
-        )}
-        <span className='font-medium'>{title}</span>
-        <p className='text-muted-foreground text-center'>
-          {t('We apologize for the inconvenience.')} <br /> {description}
-        </p>
-        {!minimal && (
-          <p className='text-muted-foreground text-center text-sm'>
-            {t('If this keeps happening, please report it on GitHub Issues.')}
+  if (minimal) {
+    return (
+      <div className={cn('h-svh w-full', className)}>
+        <div className='m-auto flex h-full w-full flex-col items-center justify-center gap-2'>
+          <span className='font-medium'>{title}</span>
+          <p className='text-muted-foreground text-center'>
+            {t('We apologize for the inconvenience.')} <br /> {description}
           </p>
-        )}
-        {!minimal && (
-          <div className='mt-6 flex flex-wrap justify-center gap-4'>
-            <Button variant='outline' onClick={() => history.go(-1)}>
-              {t('Go Back')}
-            </Button>
-            <Button
-              variant='outline'
-              render={
-                <a
-                  href={FEEDBACK_URL}
-                  target='_blank'
-                  rel='noopener noreferrer'
-                />
-              }
-            >
-              {t('Report an issue')}
-            </Button>
-            <Button onClick={() => navigate({ to: '/' })}>
-              {t('Back to Home')}
-            </Button>
-          </div>
-        )}
+        </div>
       </div>
-    </div>
+    )
+  }
+
+  return (
+    <CiStatusPage
+      code={status}
+      title={title}
+      description={
+        <>
+          {t('We apologize for the inconvenience.')}
+          <br />
+          {description}
+          <br />
+          {t('If this keeps happening, please report it on GitHub Issues.')}
+        </>
+      }
+      actions={
+        <>
+          <button
+            type='button'
+            className='ci-button ci-button--outline ci-button--size-sm'
+            onClick={() => history.go(-1)}
+          >
+            {t('Go Back')}
+          </button>
+          <a
+            className='ci-button ci-button--outline ci-button--size-sm'
+            href={FEEDBACK_URL}
+            target='_blank'
+            rel='noopener noreferrer'
+          >
+            {t('Report an issue')}
+          </a>
+          <button
+            type='button'
+            className='ci-button ci-button--size-sm'
+            onClick={() => navigate({ to: '/' })}
+          >
+            {t('Back to Home')}
+          </button>
+        </>
+      }
+    />
   )
 }

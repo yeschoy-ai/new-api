@@ -20,7 +20,10 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useStatus } from '@/hooks/use-status'
-import { parseHeaderNavModulesFromStatus } from '@/lib/nav-modules'
+import {
+  parseHeaderNavModulesFromStatus,
+  type HeaderNavModules,
+} from '@/lib/nav-modules'
 import { useAuthStore } from '@/stores/auth-store'
 
 export type TopNavLink = {
@@ -29,6 +32,38 @@ export type TopNavLink = {
   disabled?: boolean
   requiresAuth?: boolean
   external?: boolean
+}
+
+type TopNavSurface = 'app' | 'public'
+
+type UseTopNavLinksOptions = {
+  surface?: TopNavSurface
+}
+
+type PublicTopNavOptions = {
+  modules: HeaderNavModules
+  isAuthed: boolean
+  translate: (key: string) => string
+}
+
+export function buildPublicTopNavLinks(
+  options: PublicTopNavOptions
+): TopNavLink[] {
+  const links: TopNavLink[] = []
+
+  if (options.isAuthed && options.modules.console) {
+    links.push({ title: options.translate('Console'), href: '/dashboard' })
+  }
+
+  if (options.modules.pricing.enabled) {
+    links.push({
+      title: options.translate('Model Price'),
+      href: '/pricing',
+      requiresAuth: options.modules.pricing.requireAuth && !options.isAuthed,
+    })
+  }
+
+  return links
 }
 
 /**
@@ -43,7 +78,9 @@ export type TopNavLink = {
  *   about: true
  * }
  */
-export function useTopNavLinks(): TopNavLink[] {
+export function useTopNavLinks(
+  options: UseTopNavLinksOptions = {}
+): TopNavLink[] {
   const { t } = useTranslation()
   const { status } = useStatus()
   const { auth } = useAuthStore()
@@ -62,14 +99,22 @@ export function useTopNavLinks(): TopNavLink[] {
 
   const links: TopNavLink[] = []
 
+  if (options.surface === 'public') {
+    return buildPublicTopNavLinks({
+      modules,
+      isAuthed,
+      translate: t,
+    })
+  }
+
   // Home
   if (modules?.home !== false) {
     links.push({ title: t('Home'), href: '/' })
   }
 
-  // Console -> /dashboard (new console path)
+  // Match the developer sidebar's overview destination.
   if (modules?.console !== false) {
-    links.push({ title: t('Console'), href: '/dashboard' })
+    links.push({ title: t('Overview'), href: '/dashboard/overview' })
   }
 
   // Pricing
@@ -91,7 +136,7 @@ export function useTopNavLinks(): TopNavLink[] {
     if (docsLink) {
       links.push({ title: t('Docs'), href: docsLink, external: true })
     } else {
-      links.push({ title: t('Docs'), href: '/docs' })
+      links.push({ title: t('Docs'), href: '/guide' })
     }
   }
 

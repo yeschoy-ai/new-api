@@ -22,7 +22,35 @@ For commercial licensing, please contact support@quantumnous.com
 
 // System Configuration Defaults
 export const DEFAULT_SYSTEM_NAME = 'New API'
-export const DEFAULT_LOGO = '/logo.png'
+export const DEFAULT_LOGO = '/yeschoy-mark.svg'
+
+// Built-in logos that earlier releases shipped or stored as the site logo.
+const RETIRED_DEFAULT_LOGOS = new Set([
+  'logo.png',
+  'yecai-logo.svg',
+  'yecai-logo-mascot.svg',
+  'yecai-logo-dark-tile.svg',
+])
+
+/**
+ * Preserve the protected project default and operator-defined names.
+ */
+export function resolveSystemName(name?: string | null): string {
+  const normalized = name?.trim()
+
+  return normalized || DEFAULT_SYSTEM_NAME
+}
+
+/** Resolve the selected default logo while accepting operator overrides. */
+export function resolveLogoUrl(logo?: string | null): string {
+  const normalized = logo?.trim()
+
+  if (!normalized || RETIRED_DEFAULT_LOGOS.has(normalized.replace(/^\//, ''))) {
+    return DEFAULT_LOGO
+  }
+
+  return normalized
+}
 
 // LocalStorage Keys
 export const STORAGE_KEYS = {

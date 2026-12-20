@@ -2,7 +2,7 @@ package controller
 
 import (
 	"context"
-	"fmt"
+	"sync"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -12,16 +12,42 @@ import (
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 )
 
-// RegisterScheduledSystemTasks wires the periodic channel test, upstream model
-// update, and async task polling (Midjourney / Suno / video) jobs into the
-// system task framework so a DB lease dedups execution across multiple master
+// RegisterScheduledSystemTasks wires the periodic channel test, balance update,
+// upstream model update, cashback settlement, async task polling
+// (Midjourney / Suno / video) and task history cleanup jobs into the system
+// task framework so a DB lease dedups execution across multiple master
 // instances and each run is recorded as one task row. Call this before
 // service.StartSystemTaskRunner.
 func RegisterScheduledSystemTasks() {
 	service.RegisterSystemTaskHandler(channelTestHandler{})
+	service.RegisterSystemTaskHandler(channelBalanceHandler{})
 	service.RegisterSystemTaskHandler(modelUpdateHandler{})
 	service.RegisterSystemTaskHandler(midjourneyPollHandler{})
 	service.RegisterSystemTaskHandler(asyncTaskPollHandler{})
+	service.RegisterSystemTaskHandler(&cashbackSettlementHandler{})
+	service.RegisterSystemTaskHandler(systemTaskCleanupHandler{})
+}
+
+// systemTaskCleanupHandler deletes, once a day, the finished system tasks
+// older than the configured retention.
+type systemTaskCleanupHandler struct{}
+
+func (systemTaskCleanupHandler) Type() string { return model.SystemTaskTypeCleanup }
+
+func (systemTaskCleanupHandler) Enabled() bool { return true }
+
+func (systemTaskCleanupHandler) Interval() time.Duration { return 24 * time.Hour }
+
+func (systemTaskCleanupHandler) NewPayload() any { return nil }
+
+func (systemTaskCleanupHandler) Run(ctx context.Context, task *model.SystemTask, runnerID string) {
+	days := max(operation_setting.GetSystemTaskSetting().RetentionDays, 1)
+	deleted, err := model.DeleteFinishedSystemTasks(ctx, common.GetTimestamp()-int64(days)*24*60*60)
+	status := model.SystemTaskStatusSucceeded
+	if err != nil {
+		status = model.SystemTaskStatusFailed
+	}
+	finishSystemTaskHandler(task, runnerID, status, map[string]int64{"deleted_count": deleted}, err)
 }
 
 // channelTestHandler runs the scheduled "test all channels" job. Enablement and
@@ -64,6 +90,32 @@ func (channelTestHandler) Run(ctx context.Context, task *model.SystemTask, runne
 	summary, err := runChannelTestTask(ctx, payload.Mode, payload.Notify, service.NewSystemTaskProgressReporter(task, runnerID))
 	if err != nil {
 		finishSystemTaskHandler(task, runnerID, model.SystemTaskStatusFailed, nil, err)
+		return
+	}
+	finishSystemTaskHandler(task, runnerID, model.SystemTaskStatusSucceeded, summary, nil)
+}
+
+// channelBalanceHandler runs an update of all balances, queued by an
+// administrator or every CHANNEL_UPDATE_FREQUENCY minutes when that is set.
+// Its progress is the task's state, so every node can show it.
+type channelBalanceHandler struct{}
+
+func (channelBalanceHandler) Type() string { return model.SystemTaskTypeChannelBalance }
+
+func (channelBalanceHandler) Enabled() bool {
+	return common.GetEnvOrDefault("CHANNEL_UPDATE_FREQUENCY", 0) > 0
+}
+
+func (channelBalanceHandler) Interval() time.Duration {
+	return time.Duration(common.GetEnvOrDefault("CHANNEL_UPDATE_FREQUENCY", 0)) * time.Minute
+}
+
+func (channelBalanceHandler) NewPayload() any { return nil }
+
+func (channelBalanceHandler) Run(ctx context.Context, task *model.SystemTask, runnerID string) {
+	summary, err := updateAllChannelsBalance(ctx, service.NewSystemTaskProgressReporter(task, runnerID))
+	if err != nil {
+		finishSystemTaskHandler(task, runnerID, model.SystemTaskStatusFailed, summary, err)
 		return
 	}
 	finishSystemTaskHandler(task, runnerID, model.SystemTaskStatusSucceeded, summary, nil)
@@ -152,12 +204,60 @@ func (asyncTaskPollHandler) Run(ctx context.Context, task *model.SystemTask, run
 	finishSystemTaskHandler(task, runnerID, model.SystemTaskStatusSucceeded, summary, nil)
 }
 
+const cashbackIdleCheckInterval = time.Hour
+
+type cashbackSettlementHandler struct {
+	mu              sync.Mutex
+	nextIdleCheckAt time.Time
+}
+
+func (*cashbackSettlementHandler) Type() string { return model.SystemTaskTypeCashbackSettlement }
+func (h *cashbackSettlementHandler) Enabled() bool {
+	return h.enabledAt(time.Now(), model.HasMaturedCashbackRewards)
+}
+
+func (h *cashbackSettlementHandler) enabledAt(now time.Time, hasMatured func(int64) (bool, error)) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if now.Before(h.nextIdleCheckAt) {
+		return false
+	}
+	due, err := hasMatured(now.Unix())
+	if err != nil {
+		common.SysError("failed to check matured cashback rewards: " + err.Error())
+		return true
+	}
+	// Back off only after an empty check. Pending batches must still run
+	// every minute, and query errors must remain retryable.
+	if !due {
+		h.nextIdleCheckAt = now.Add(cashbackIdleCheckInterval)
+	}
+	return due
+}
+func (*cashbackSettlementHandler) Interval() time.Duration { return time.Minute }
+func (*cashbackSettlementHandler) NewPayload() any         { return nil }
+
+func (*cashbackSettlementHandler) Run(ctx context.Context, task *model.SystemTask, runnerID string) {
+	select {
+	case <-ctx.Done():
+		finishSystemTaskHandler(task, runnerID, model.SystemTaskStatusFailed, nil, ctx.Err())
+		return
+	default:
+	}
+	result, err := model.SettleMaturedCashbackRewards(common.GetTimestamp(), 100)
+	if err != nil {
+		finishSystemTaskHandler(task, runnerID, model.SystemTaskStatusFailed, result, err)
+		return
+	}
+	finishSystemTaskHandler(task, runnerID, model.SystemTaskStatusSucceeded, result, nil)
+}
+
 func finishSystemTaskHandler(task *model.SystemTask, runnerID string, status model.SystemTaskStatus, result any, runErr error) {
 	errorMessage := ""
 	if runErr != nil {
 		errorMessage = runErr.Error()
 	}
 	if err := model.FinishSystemTask(task.TaskID, runnerID, status, result, errorMessage); err != nil {
-		common.SysLog(fmt.Sprintf("system task %s failed to persist result: %v", task.TaskID, err))
+		common.SysLog(common.LogText("system task %s failed to persist result: %v", task.TaskID, err))
 	}
 }

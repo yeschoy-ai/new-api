@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { API_KEY_STATUS } from '@/features/keys/constants'
+import { DEFAULT_SYSTEM_NAME } from '@/lib/constants'
 
 export type ChatLinkType = 'web' | 'custom-protocol' | 'fluent'
 
@@ -89,7 +90,8 @@ export function chatLinkRequiresApiKey(url: string): boolean {
     url.includes('{key}') ||
     url.includes('{cherryConfig}') ||
     url.includes('{aionuiConfig}') ||
-    url.includes('{deepchatConfig}')
+    url.includes('{deepchatConfig}') ||
+    url.includes('{aqbotConfig}')
   )
 }
 
@@ -187,6 +189,16 @@ export function resolveChatUrl({
     }
     const encoded = encodeURIComponent(toBase64(JSON.stringify(payload)))
     return replaceToken(url, '{deepchatConfig}', encoded)
+  }
+
+  if (url.includes('{aqbotConfig}')) {
+    const query = [
+      `name=${encodeURIComponent(DEFAULT_SYSTEM_NAME)}`,
+      `baseurl=${encodeURIComponent(safeServerAddress)}`,
+      `apikey=${encodeURIComponent(safeApiKey)}`,
+      'type=openai',
+    ].join('&')
+    return replaceToken(url, '{aqbotConfig}', query)
   }
 
   if (safeServerAddress) {

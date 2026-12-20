@@ -24,8 +24,11 @@ For commercial licensing, please contact support@quantumnous.com
 export { AppHeader } from './components/app-header'
 export { AppSidebar } from './components/app-sidebar'
 export { AuthenticatedLayout } from './components/authenticated-layout'
+export { TerminalLayout } from './components/terminal-layout'
+export { TerminalPage } from './components/terminal-page'
 export { PublicLayout } from './components/public-layout'
 export { PublicHeader } from './components/public-header'
+export { MarketingHeader } from './components/marketing-header'
 export { PublicNavigation } from './components/public-navigation'
 export { HeaderLogo } from './components/header-logo'
 export { NavLinkItem, NavLinkList } from './components/nav-link-item'
@@ -47,10 +50,7 @@ export { defaultTopNavLinks } from './config/top-nav.config'
 export { MOBILE_DRAWER_ANIMATION, MOBILE_DRAWER_CONFIG } from './constants'
 
 // Sidebar view registry
-export {
-  getNavGroupsForPath,
-  resolveSidebarView,
-} from './lib/sidebar-view-registry'
+export { resolveSidebarView } from './lib/sidebar-view-registry'
 
 // Type exports (type-only to avoid conflicts with components above)
 export type {

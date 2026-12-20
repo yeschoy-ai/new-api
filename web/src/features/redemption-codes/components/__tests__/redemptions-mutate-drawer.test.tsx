@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   fireEvent,
   render,
@@ -23,6 +24,7 @@ import {
   waitFor,
   type RenderResult,
 } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, test } from 'vitest'
 
 import type { Redemption } from '../../types'
@@ -53,6 +55,7 @@ type ApiMethod = (url: string, data?: unknown) => Promise<{ data: unknown }>
 type MockableApi = {
   get: ApiMethod
   put: ApiMethod
+  post: ApiMethod
 }
 type RenderedDrawer = {
   result: RenderResult
@@ -65,6 +68,7 @@ type CurrencyFixture = {
 const apiClient = api as unknown as MockableApi
 const originalGet = apiClient.get
 const originalPut = apiClient.put
+const originalPost = apiClient.post
 const originalConsoleLog = Reflect.get(console, 'log')
 let renderedDrawer: RenderedDrawer | null = null
 
@@ -93,18 +97,24 @@ function deferred<T>() {
   return { promise, reject, resolve }
 }
 
-function drawerTree(currentRow: Redemption) {
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false } },
+})
+
+function drawerTree(currentRow: Redemption, open = true) {
   return (
-    <I18nextProvider i18n={i18n}>
-      <RedemptionsProvider>
-        <RedemptionsMutateDrawer
-          open
-          currentRow={currentRow}
-          onOpenChange={() => undefined}
-        />
-      </RedemptionsProvider>
-      <Toaster duration={60_000} />
-    </I18nextProvider>
+    <QueryClientProvider client={queryClient}>
+      <I18nextProvider i18n={i18n}>
+        <RedemptionsProvider>
+          <RedemptionsMutateDrawer
+            open={open}
+            currentRow={currentRow}
+            onOpenChange={() => undefined}
+          />
+        </RedemptionsProvider>
+        <Toaster duration={60_000} />
+      </I18nextProvider>
+    </QueryClientProvider>
   )
 }
 
@@ -129,11 +139,14 @@ async function renderDrawer(
   renderedDrawer = { result: render(drawerTree(currentRow)) }
 }
 
-async function rerenderDrawer(currentRow: Redemption): Promise<void> {
+async function rerenderDrawer(
+  currentRow: Redemption,
+  open = true
+): Promise<void> {
   if (!renderedDrawer) {
     throw new Error('Expected a rendered redemption drawer')
   }
-  renderedDrawer.result.rerender(drawerTree(currentRow))
+  renderedDrawer.result.rerender(drawerTree(currentRow, open))
 }
 
 function getSaveButton(): HTMLButtonElement {
@@ -178,8 +191,10 @@ async function waitForLoadedForm(): Promise<void> {
 }
 
 afterEach(() => {
+  queryClient.clear()
   apiClient.get = originalGet
   apiClient.put = originalPut
+  apiClient.post = originalPost
   Reflect.set(console, 'log', originalConsoleLog)
   toast.dismiss()
   localStorage.clear()
@@ -213,7 +228,7 @@ describe('redemption drawer', () => {
 
     await renderDrawer(redemption(1))
     await waitFor(() =>
-      expect(document.body).toHaveTextContent('Something went wrong!')
+      expect(document.body).toHaveTextContent('network failure')
     )
 
     expect(getSaveButton()).toBeDisabled()
@@ -221,19 +236,23 @@ describe('redemption drawer', () => {
     expect(updates).toEqual([])
   })
 
-  test('blocks updates and uses localized feedback for unsuccessful responses', async () => {
-    apiClient.get = async () => ({
-      data: { success: false, message: 'raw server message' },
-    })
-
-    await renderDrawer(redemption(1))
-    await waitFor(() =>
-      expect(document.body).toHaveTextContent('Failed to load')
-    )
-
-    expect(getSaveButton()).toBeDisabled()
-    expect(document.body).not.toHaveTextContent('raw server message')
-  })
+  test.each([
+    {
+      message: 'Redemption code is no longer available',
+      expected: 'Redemption code is no longer available',
+    },
+    { message: undefined, expected: 'Failed to load' },
+  ])(
+    'blocks updates and reports the server reason or localized fallback: $expected',
+    async ({ message, expected }) => {
+      apiClient.get = async () => ({
+        data: { success: false, message },
+      })
+      await renderDrawer(redemption(1))
+      await waitFor(() => expect(document.body).toHaveTextContent(expected))
+      expect(getSaveButton()).toBeDisabled()
+    }
+  )
 
   test('keeps the original quota when another field changes', async () => {
     const original = redemption(1)
@@ -276,6 +295,165 @@ describe('redemption drawer', () => {
     expect(updates[0]?.quota).toBe(1000000)
   })
 
+  test('creates a plan code with zero wallet quota from an enabled plan', async () => {
+    const requests: Array<Record<string, unknown>> = []
+    apiClient.get = async () => ({
+      data: {
+        success: true,
+        data: [{ plan: { id: 9, title: 'Pro', enabled: true } }],
+      },
+    })
+    apiClient.post = async (_url, data) => {
+      requests.push(data as Record<string, unknown>)
+      return { data: { success: true, data: ['gift-code'] } }
+    }
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RedemptionsProvider>
+          <RedemptionsMutateDrawer open onOpenChange={() => undefined} />
+        </RedemptionsProvider>
+      </QueryClientProvider>
+    )
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('radio', { name: 'Subscription plan' }))
+    const planInput = screen.getByRole('combobox', {
+      name: 'Subscription plan',
+    })
+    await user.click(planInput)
+    await user.type(planInput, 'Pro')
+    await user.click(await screen.findByRole('option', { name: 'Pro' }))
+    fireEvent.change(getControlByLabel('Name'), { target: { value: 'Gift' } })
+    submitForm()
+    await waitFor(() => expect(requests).toHaveLength(1))
+    expect(requests[0]).toMatchObject({
+      type: 'subscription',
+      plan_id: 9,
+      quota: 0,
+    })
+  })
+
+  test('rejects a plan-code submission without an enabled plan', async () => {
+    const requests: unknown[] = []
+    apiClient.get = async () => ({
+      data: {
+        success: true,
+        data: [{ plan: { id: 9, title: 'Paused', enabled: false } }],
+      },
+    })
+    apiClient.post = async (_url, data) => {
+      requests.push(data)
+      return { data: { success: true, data: [] } }
+    }
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RedemptionsProvider>
+          <RedemptionsMutateDrawer open onOpenChange={() => undefined} />
+        </RedemptionsProvider>
+      </QueryClientProvider>
+    )
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('radio', { name: 'Subscription plan' }))
+    fireEvent.change(getControlByLabel('Name'), { target: { value: 'Gift' } })
+    const planInput = screen.getByRole('combobox', { name: 'Subscription plan' })
+    await user.click(planInput)
+    expect(screen.queryByRole('option', { name: 'Paused' })).not.toBeInTheDocument()
+    submitForm()
+    await waitFor(() => expect(planInput).toHaveAttribute('aria-invalid', 'true'))
+    expect(requests).toHaveLength(0)
+  })
+
+  test('edits a subscription code without turning it into wallet quota', async () => {
+    const original = { ...redemption(3, 0), plan_id: 9 }
+    const updates: Array<Record<string, unknown>> = []
+    apiClient.get = async (url) => ({
+      data: url.includes('subscription/admin/plans')
+        ? {
+            success: true,
+            data: [{ plan: { id: 9, title: 'Pro', enabled: true } }],
+          }
+        : { success: true, data: original },
+    })
+    apiClient.put = async (_url, data) => {
+      updates.push(data as Record<string, unknown>)
+      return { data: { success: true, data: original } }
+    }
+    await renderDrawer(original)
+    await waitForLoadedForm()
+    expect(
+      screen.getByRole('radio', { name: 'Subscription plan' })
+    ).toBeChecked()
+    expect(screen.queryByLabelText('Quota (USD)')).not.toBeInTheDocument()
+    changeInput(getControlByLabel('Name'), 'gift')
+    submitForm()
+    await waitFor(() => expect(updates).toHaveLength(1))
+    expect(updates[0]).toMatchObject({
+      plan_id: 9,
+      quota: 0,
+      type: 'subscription',
+    })
+  })
+
+  test('keeps a non-expiring code unchanged after closing an expiring code', async () => {
+    const first = { ...redemption(1), expired_time: 2000000000 }
+    const second = redemption(2)
+    const detail = deferred<{ data: unknown }>()
+    const updates: unknown[] = []
+    apiClient.get = (url) =>
+      url === '/api/redemption/1'
+        ? Promise.resolve({ data: { success: true, data: first } })
+        : detail.promise
+    apiClient.put = async (_url, data) => {
+      updates.push(data)
+      return { data: { success: true } }
+    }
+    await renderDrawer(first)
+    await waitForLoadedForm()
+    await waitFor(() => expect(screen.getByLabelText('Time')).toBeEnabled())
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0])
+    await rerenderDrawer(first, false)
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    )
+    await rerenderDrawer(second)
+    expect(screen.getByRole('button', { name: 'Loading...' })).toBeDisabled()
+    detail.resolve({ data: { success: true, data: second } })
+    await waitForLoadedForm()
+    expect(screen.getByRole('button', { name: 'Never expires' })).toBeVisible()
+    expect(screen.getByLabelText('Time')).toBeDisabled()
+    fireEvent.click(getSaveButton())
+    await waitFor(() =>
+      expect(updates).toEqual([
+        expect.objectContaining({ id: 2, expired_time: 0 }),
+      ])
+    )
+  })
+
+  test.each(['Never', 'Clear'])(
+    'submits a non-expiring code when its date is cleared with %s',
+    async (action) => {
+      const original = { ...redemption(1), expired_time: 2000000000 }
+      const updates: unknown[] = []
+      apiClient.get = async () => ({ data: { success: true, data: original } })
+      apiClient.put = async (_url, data) => {
+        updates.push(data)
+        return { data: { success: true } }
+      }
+      await renderDrawer(original)
+      await waitForLoadedForm()
+      await waitFor(() => expect(screen.getByLabelText('Time')).toBeEnabled())
+      fireEvent.click(screen.getByRole('button', { name: action }))
+      expect(
+        screen.getByRole('button', { name: 'Never expires' })
+      ).toBeVisible()
+      expect(screen.getByLabelText('Time')).toBeDisabled()
+      fireEvent.click(getSaveButton())
+      await waitFor(() =>
+        expect(updates).toEqual([
+          expect.objectContaining({ id: 1, expired_time: 0 }),
+        ])
+      )
+    }
+  )
   test('ignores an older response after switching records', async () => {
     const first = redemption(1, 500001)
     const second = redemption(2, 1000001)

@@ -1,0 +1,473 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+/* Neon-minimal surfaces scoped to the default public home: an ink or paper
+ * canvas, a framed hero with a brand aurora over a fading grid, and glass
+ * chrome that stays quiet so the headline and primary action lead. */
+.ci-liquidHome .ci-handoffRoot {
+  --glass-surface: rgb(255 255 255 / 72%);
+  --glass-edge: rgb(7 9 13 / 8%);
+  --glass-edge-strong: rgb(7 9 13 / 16%);
+  --glass-highlight: rgb(255 255 255 / 90%);
+  --glass-shadow: rgb(7 9 13 / 10%);
+  --hero-canvas: #fcfdfe;
+  --hero-ink: var(--ci-color-heading);
+  --hero-body: var(--ci-color-text-muted);
+  --hero-grid: rgb(7 9 13 / 6%);
+  --hero-icon: #0f9d76;
+  /* Darker stops keep the gradient headline readable on the paper canvas. */
+  --hero-accent: linear-gradient(100deg, #5a9e00 0%, #0f9d76 48%, #0a8fb3 100%);
+  --hero-glow-lime: rgb(210 255 58 / 42%);
+  --hero-glow-mint: rgb(108 245 154 / 26%);
+  --hero-glow-cyan: rgb(34 211 238 / 26%);
+  --hero-glow-violet: rgb(124 92 255 / 10%);
+  background: var(--ci-canvas);
+}
+
+.ci-liquidHome[data-theme='dark'] .ci-handoffRoot {
+  --glass-surface: rgb(14 17 22 / 62%);
+  --glass-edge: rgb(255 255 255 / 8%);
+  --glass-edge-strong: rgb(255 255 255 / 18%);
+  --glass-highlight: rgb(255 255 255 / 6%);
+  --glass-shadow: rgb(0 0 0 / 50%);
+  --hero-canvas: #080a0f;
+  --hero-grid: rgb(255 255 255 / 5%);
+  --hero-icon: var(--brand-mint);
+  --hero-accent: linear-gradient(
+    100deg,
+    var(--brand-lime) 0%,
+    var(--brand-mint) 48%,
+    var(--brand-cyan) 100%
+  );
+  --hero-glow-lime: rgb(210 255 58 / 20%);
+  --hero-glow-mint: rgb(108 245 154 / 14%);
+  --hero-glow-cyan: rgb(34 211 238 / 22%);
+  --hero-glow-violet: rgb(124 92 255 / 16%);
+}
+
+/* The inner surface stays separate so its blur does not cover the whole page. */
+.ci-liquidHome .ci-header {
+  padding: 12px 0;
+  margin-bottom: -84px;
+  border: 0;
+  background: transparent;
+  backdrop-filter: none;
+}
+.ci-liquidHome .ci-headerInner {
+  width: min(1200px, calc(100% - 48px));
+  min-height: 60px;
+  gap: 20px;
+  padding-inline: 18px 12px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 18px;
+  background: var(--glass-surface);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    0 12px 32px -18px var(--glass-shadow);
+  /* Keep the standard property last when the CSS optimizer merges aliases. */
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+}
+.ci-liquidHome .ci-header .ci-logo {
+  font-size: 16px;
+  font-weight: 650;
+}
+.ci-liquidHome .ci-header .ci-navLinks {
+  gap: 24px;
+}
+.ci-liquidHome .ci-header .ci-navLinks > a {
+  font-size: 13px;
+}
+
+.ci-liquidHome .ci-hero {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  align-items: center;
+  isolation: isolate;
+  min-height: calc(100svh - 24px);
+  margin: 12px 12px 0;
+  padding: 144px 24px 92px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 28px;
+  background: var(--hero-canvas);
+  scroll-margin-top: 96px;
+}
+/* Brand aurora: lime and cyan glows drifting slowly behind the copy. */
+.ci-liquidHome .ci-hero::before {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  inset: -16%;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background:
+    radial-gradient(34% 42% at 22% 30%, var(--hero-glow-lime), transparent 70%),
+    radial-gradient(36% 44% at 80% 26%, var(--hero-glow-cyan), transparent 70%),
+    radial-gradient(44% 36% at 52% 96%, var(--hero-glow-mint), transparent 70%),
+    radial-gradient(
+      30% 34% at 92% 86%,
+      var(--hero-glow-violet),
+      transparent 70%
+    );
+  pointer-events: none;
+  animation: ci-glass-flow 22s ease-in-out infinite alternate;
+  will-change: transform;
+}
+/* A fine grid fades out from the headline so the frame reads as technical. */
+.ci-liquidHome .ci-hero::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(var(--hero-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--hero-grid) 1px, transparent 1px);
+  background-position: center top;
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(
+    ellipse 70% 62% at 50% 42%,
+    #000 30%,
+    transparent 78%
+  );
+  mask-image: radial-gradient(
+    ellipse 70% 62% at 50% 42%,
+    #000 30%,
+    transparent 78%
+  );
+}
+.ci-liquidHome .ci-heroGrid {
+  width: min(100%, 1000px);
+  gap: 0;
+}
+.ci-liquidHome .ci-heroBrand {
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 28px;
+  color: var(--hero-ink);
+  font-size: clamp(1.9rem, 3vw, 2.6rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.ci-liquidHome .ci-heroBrand img {
+  filter: drop-shadow(0 12px 28px rgb(108 245 154 / 40%));
+}
+.ci-liquidHome .ci-heroProductName,
+.ci-liquidHome .ci-heroBrandBadge {
+  flex: none;
+}
+.ci-liquidHome .ci-heroBrandBadge {
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--glass-edge-strong);
+  border-radius: 999px;
+  background: var(--glass-surface);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+  backdrop-filter: blur(14px) saturate(145%);
+  color: var(--hero-body);
+  font-family: var(--font-brand-mono);
+  font-size: clamp(0.66rem, 1vw, 0.76rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.ci-liquidHome .ci-heroCopy h1 {
+  max-width: 1000px;
+  color: var(--hero-ink);
+  font-family: var(--ci-font-display);
+  font-size: clamp(2.8rem, 6vw, 5.4rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+}
+.ci-liquidHome .ci-heroCopy h1 i {
+  font-family: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+}
+/* Paint the closing line (or the savings figure) with the brand sweep. */
+.ci-liquidHome .ci-heroCopy h1:not(:has(.ci-highlighter)) > span:last-child i,
+.ci-liquidHome .ci-heroCopy .ci-highlighter .ci-animatedNumber {
+  background: var(--hero-accent);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+.ci-liquidHome .ci-heroCopy .ci-highlighter::before {
+  display: none;
+}
+.ci-liquidHome .ci-heroIntro > p {
+  max-width: 640px;
+  margin: 26px auto 0;
+  color: var(--hero-body);
+  font-size: 17px;
+  line-height: 1.75;
+}
+.ci-liquidHome .ci-heroCopy .ci-heroCopyEmphasis {
+  color: var(--hero-ink);
+  font-weight: 600;
+}
+.ci-liquidHome .ci-heroCopy .ci-trustRow {
+  color: var(--hero-body);
+  font-family: var(--ci-font-ui);
+}
+.ci-liquidHome .ci-heroCopy .ci-trustRow svg {
+  color: var(--hero-icon);
+}
+.ci-liquidHome .ci-heroCopy .ci-heroActions {
+  margin-top: 32px;
+}
+.ci-liquidHome .ci-heroActions .ci-button,
+.ci-liquidHome .ci-desktopNavActions .ci-button--default {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  font-weight: 600;
+  transition:
+    transform 180ms,
+    box-shadow 180ms,
+    background-color 180ms,
+    border-color 180ms;
+}
+.ci-liquidHome .ci-heroActions .ci-button {
+  min-height: 48px;
+  padding-inline: 24px;
+}
+/* A light sweep crosses each hero action on hover. */
+.ci-liquidHome .ci-heroActions .ci-button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 18%,
+    rgb(255 255 255 / 28%) 42%,
+    transparent 68%
+  );
+  transform: translateX(-110%);
+  transition: transform 550ms ease;
+  pointer-events: none;
+}
+.ci-liquidHome .ci-heroActions .ci-button:hover {
+  transform: translateY(-2px);
+}
+.ci-liquidHome .ci-heroActions .ci-button:hover::before {
+  transform: translateX(110%);
+}
+.ci-liquidHome .ci-heroCopy .ci-heroActions--primary {
+  justify-content: center;
+  margin-inline: auto;
+}
+/* Action hierarchy: brand gradient → solid ink → glass outline. */
+.ci-liquidHome .ci-heroActions .ci-heroOpenDesktop {
+  border-color: rgb(255 255 255 / 24%);
+  background: var(--brand-gradient);
+  color: var(--brand-ink);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 45%),
+    0 14px 36px -14px rgb(108 245 154 / 70%);
+}
+.ci-liquidHome .ci-heroActions .ci-heroOpenDesktop:hover {
+  color: var(--brand-ink);
+  background: var(--brand-gradient);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 45%),
+    0 18px 44px -12px rgb(34 211 238 / 70%);
+}
+.ci-liquidHome
+  .ci-heroActions
+  .ci-button--outline:not(.ci-heroClientAction, .ci-heroOpenDesktop) {
+  border-color: var(--hero-ink);
+  background: var(--hero-ink);
+  color: var(--hero-canvas);
+  box-shadow: 0 12px 28px -16px var(--glass-shadow);
+}
+.ci-liquidHome
+  .ci-heroActions
+  .ci-button--outline:not(.ci-heroClientAction, .ci-heroOpenDesktop):hover {
+  border-color: var(--hero-ink);
+  background: var(--hero-ink);
+  color: var(--hero-canvas);
+  box-shadow: 0 16px 34px -14px var(--glass-shadow);
+}
+.ci-liquidHome .ci-heroActions .ci-heroClientAction {
+  border-color: var(--glass-edge-strong);
+  background: var(--glass-surface);
+  color: var(--hero-ink);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+.ci-liquidHome .ci-heroActions .ci-heroClientAction:hover {
+  border-color: var(--hero-ink);
+  background: var(--glass-surface);
+  color: var(--hero-ink);
+}
+.ci-liquidHome .ci-heroOpenDesktopHint {
+  margin: 14px auto 0;
+  max-width: 28rem;
+  text-align: center;
+  color: var(--hero-body);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+/* Keep the existing table and copy interactions, changing only their surfaces. */
+.ci-liquidHome :is(.ci-pricingPanel, .ci-codeCard) {
+  border: 1px solid var(--glass-edge);
+  border-radius: 20px;
+  background: var(--glass-surface);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    0 18px 50px -26px var(--glass-shadow);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  backdrop-filter: blur(20px) saturate(135%);
+}
+/* Code stays on a dark terminal in both themes so its syntax colors hold. */
+.ci-liquidHome .ci-codeCard {
+  border-color: rgb(255 255 255 / 10%);
+  background: rgb(11 14 20 / 94%);
+  color: #dfe5ec;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 6%),
+    0 24px 60px -28px rgb(7 9 13 / 55%),
+    0 0 0 1px rgb(108 245 154 / 6%);
+}
+/* The terminal stays dark, so its ghost copy button keeps light ink. */
+.ci-liquidHome .ci-codeCard .ci-codeCopy {
+  color: #c9d1db;
+}
+.ci-liquidHome .ci-codeCard .ci-codeCopy:hover {
+  background: rgb(255 255 255 / 8%);
+  color: #fff;
+}
+.ci-liquidHome .ci-catalogFilters :is(input, select) {
+  border-color: var(--ci-color-border-subtle);
+  border-radius: 12px;
+  background-color: var(--glass-surface);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+.ci-liquidHome .ci-siteFooter {
+  background: transparent;
+}
+
+@keyframes ci-glass-flow {
+  from {
+    transform: translate3d(-2%, -1%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(3%, 2%, 0) scale(1.06);
+  }
+}
+@media (max-width: 860px) {
+  .ci-liquidHome .ci-headerInner {
+    width: calc(100% - 32px);
+    padding-inline: 14px;
+    gap: 12px;
+    border-radius: 16px;
+  }
+  .ci-liquidHome .ci-nav {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    left: 0;
+    height: auto;
+    max-height: calc(100dvh - 104px);
+    border: 1px solid var(--glass-edge);
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--ci-canvas) 94%, transparent);
+    box-shadow:
+      0 16px 38px var(--glass-shadow),
+      inset 0 1px 0 var(--glass-highlight);
+    backdrop-filter: blur(24px);
+  }
+  .ci-liquidHome .ci-header .ci-navLinks {
+    gap: 0;
+  }
+  .ci-liquidHome .ci-hero {
+    min-height: calc(100svh - 16px);
+    margin: 8px 8px 0;
+    padding: 128px 18px 70px;
+    border-radius: 22px;
+  }
+  .ci-liquidHome .ci-hero::after {
+    background-size: 40px 40px;
+  }
+  .ci-liquidHome .ci-heroBrand {
+    gap: 10px;
+    margin-bottom: 22px;
+    font-size: 32px;
+  }
+  .ci-liquidHome .ci-heroBrand img {
+    width: 46px;
+    height: 46px;
+  }
+  .ci-liquidHome .ci-heroCopy h1 {
+    font-size: clamp(2.4rem, 8vw, 4rem);
+  }
+  .ci-liquidHome .ci-heroIntro > p {
+    font-size: 15px;
+    margin-top: 22px;
+  }
+  .ci-liquidHome :is(.ci-pricingPanel, .ci-codeCard) {
+    border-radius: 16px;
+  }
+}
+@media (max-width: 520px) {
+  .ci-liquidHome .ci-heroBrand {
+    gap: 8px;
+    font-size: clamp(1.75rem, 9vw, 2.125rem);
+  }
+  .ci-liquidHome .ci-heroBrand img {
+    width: 40px;
+    height: 40px;
+  }
+  .ci-liquidHome .ci-heroBrandBadge {
+    padding: 0.42rem 0.56rem;
+    font-size: 0.62rem;
+  }
+  .ci-liquidHome .ci-heroCopy .ci-heroActions--primary {
+    width: min(100%, 20rem);
+    flex-direction: column;
+  }
+  .ci-liquidHome .ci-heroCopy .ci-heroActions--primary > .ci-button {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ci-liquidHome .ci-hero::before {
+    animation: none;
+    will-change: auto;
+  }
+  .ci-liquidHome .ci-heroActions .ci-button,
+  .ci-liquidHome .ci-heroActions .ci-button::before {
+    transition: none;
+  }
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .ci-liquidHome .ci-headerInner,
+  .ci-liquidHome :is(.ci-pricingPanel, .ci-codeCard) {
+    background: var(--ci-color-surface);
+  }
+}

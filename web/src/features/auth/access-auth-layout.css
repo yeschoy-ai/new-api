@@ -1,0 +1,424 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+/* Authentication-only palette and geometry; console themes are unaffected. */
+.yecai-auth {
+  --auth-ink: #07090d;
+  --auth-muted: #535c69;
+  --auth-font: var(--font-brand-sans);
+  --auth-canvas: #f8f9fb;
+  --auth-glass: rgb(255 255 255 / 72%);
+  --auth-glass-edge: rgb(7 9 13 / 8%);
+  --auth-glass-highlight: rgb(255 255 255 / 90%);
+  --auth-field: rgb(255 255 255 / 85%);
+  --auth-grid: rgb(7 9 13 / 5%);
+  --auth-glow-lime: rgb(210 255 58 / 40%);
+  --auth-glow-cyan: rgb(34 211 238 / 24%);
+  --auth-glow-mint: rgb(108 245 154 / 22%);
+  --background: var(--auth-canvas);
+  --foreground: var(--auth-ink);
+  --muted-foreground: var(--auth-muted);
+  --primary: #07090d;
+  --primary-foreground: #f8f9fb;
+  --muted: #eef1f5;
+  --accent: #e9edf2;
+  --accent-foreground: #07090d;
+  --input: rgb(7 9 13 / 16%);
+  --border: rgb(7 9 13 / 10%);
+  --ring: #0e9fb3;
+  --font-sans: var(--auth-font);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: 100svh;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--auth-ink);
+  background: var(--auth-canvas);
+  font-family: var(--auth-font);
+}
+
+.yecai-auth::before {
+  content: '';
+  position: fixed;
+  z-index: -2;
+  inset: -12%;
+  pointer-events: none;
+  background:
+    radial-gradient(32% 40% at 16% 34%, var(--auth-glow-lime), transparent 70%),
+    radial-gradient(34% 42% at 84% 22%, var(--auth-glow-cyan), transparent 70%),
+    radial-gradient(40% 34% at 62% 96%, var(--auth-glow-mint), transparent 70%);
+  animation: yecai-auth-ambient 24s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.yecai-auth::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(var(--auth-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--auth-grid) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(
+    ellipse 80% 70% at 30% 45%,
+    #000 20%,
+    transparent 75%
+  );
+  mask-image: radial-gradient(
+    ellipse 80% 70% at 30% 45%,
+    #000 20%,
+    transparent 75%
+  );
+}
+
+.yecai-authHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
+  padding: 24px clamp(24px, 3.2vw, 52px);
+}
+.yecai-authBrand {
+  color: var(--auth-ink);
+  text-decoration: none;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.yecai-authNav {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px;
+  border: 1px solid var(--auth-glass-edge);
+  border-radius: 16px;
+  background: var(--auth-glass);
+  box-shadow:
+    0 10px 30px -18px rgb(7 9 13 / 25%),
+    inset 0 1px 0 var(--auth-glass-highlight);
+  backdrop-filter: blur(20px) saturate(160%);
+}
+.yecai-authNav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 13px;
+  border-radius: 12px;
+  color: var(--auth-muted);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  transition:
+    background 160ms,
+    color 160ms;
+}
+.yecai-authNav a:hover {
+  color: var(--auth-ink);
+  background: color-mix(in srgb, var(--auth-ink) 6%, transparent);
+}
+.yecai-authNavDivider {
+  height: 19px;
+  width: 1px;
+  margin-inline: 5px;
+  background: var(--border);
+}
+.yecai-authTheme {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+  color: var(--auth-ink);
+}
+.yecai-authTheme:hover {
+  background: color-mix(in srgb, var(--auth-ink) 6%, transparent);
+}
+.yecai-auth :is(a, button):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+}
+
+.yecai-authMain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 480px);
+  align-items: center;
+  gap: clamp(48px, 7vw, 112px);
+  flex: 1;
+  width: min(1160px, calc(100% - 96px));
+  margin-inline: auto;
+  padding-block: 70px 112px;
+}
+.yecai-authWelcome {
+  animation: yecai-auth-enter 700ms both;
+}
+.yecai-authEyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 24px;
+  color: var(--auth-muted);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+.yecai-authEyebrow::before {
+  content: '';
+  width: 18px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--brand-gradient);
+}
+.yecai-authWelcome h1 {
+  margin: 0;
+  color: var(--auth-ink);
+  font-family: var(--auth-font);
+  font-size: clamp(50px, 5.6vw, 80px);
+  font-weight: 700;
+  line-height: 1.14;
+  letter-spacing: -0.04em;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.yecai-authDescription {
+  max-width: 450px;
+  margin: 28px 0 0;
+  color: var(--auth-muted);
+  font-size: 16px;
+  line-height: 1.85;
+}
+.yecai-authPanel {
+  width: 100%;
+  min-width: 0;
+  padding: clamp(28px, 3.2vw, 42px);
+  border: 1px solid var(--auth-glass-edge);
+  border-radius: 24px;
+  background: var(--auth-glass);
+  box-shadow:
+    0 30px 80px -36px rgb(7 9 13 / 28%),
+    inset 0 1px 0 var(--auth-glass-highlight);
+  backdrop-filter: blur(24px) saturate(150%);
+  animation: yecai-auth-enter 800ms 100ms both;
+}
+.yecai-authFormContent {
+  display: grid;
+  gap: 28px;
+}
+.yecai-authPanel form {
+  gap: 22px;
+}
+.yecai-authPanel label {
+  color: var(--auth-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.yecai-authPanel input,
+.yecai-authPanel textarea {
+  min-height: 49px;
+  padding-inline: 14px;
+  border: 1px solid var(--input);
+  border-radius: 12px;
+  background: var(--auth-field);
+  color: var(--auth-ink);
+  font-family: var(--auth-font);
+  font-size: 14px;
+  box-shadow: none;
+  transition:
+    background 180ms,
+    border-color 180ms,
+    box-shadow 180ms;
+}
+.yecai-authPanel input:focus-visible,
+.yecai-authPanel textarea:focus-visible {
+  background: var(--auth-field);
+  border-color: var(--ring);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 22%, transparent);
+}
+.yecai-authPanel input::placeholder {
+  color: var(--auth-muted);
+  opacity: 0.75;
+}
+.yecai-authPanel input:has(+ button) {
+  padding-inline-end: 42px;
+}
+.yecai-authPanel input:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px var(--background) inset;
+  -webkit-text-fill-color: var(--auth-ink);
+}
+.yecai-authPanel button[type='submit'] {
+  height: 49px;
+  margin-top: 5px;
+  border: 1px solid rgb(255 255 255 / 24%);
+  border-radius: 12px;
+  background: var(--brand-gradient);
+  color: var(--brand-ink);
+  font-family: var(--auth-font);
+  font-size: 14px;
+  font-weight: 650;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 45%),
+    0 12px 30px -14px rgb(108 245 154 / 70%);
+  transition:
+    transform 180ms,
+    box-shadow 180ms,
+    background 180ms;
+}
+.yecai-authPanel button[type='submit']:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: var(--brand-gradient);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 45%),
+    0 16px 36px -12px rgb(34 211 238 / 70%);
+}
+.yecai-authPanel button[type='submit']:disabled {
+  opacity: 0.55;
+}
+.yecai-authPanel a {
+  color: var(--auth-muted);
+  font-size: 13px;
+}
+.yecai-authAccountSwitch {
+  text-align: center;
+  color: var(--auth-muted);
+  font-size: 13px;
+}
+.yecai-authAccountSwitch a {
+  margin-left: 4px;
+  color: var(--auth-ink);
+  font-weight: 650;
+}
+
+.yecai-auth[data-theme='dark'] {
+  --auth-ink: #eef2f6;
+  --auth-muted: #9aa3b2;
+  --auth-canvas: #07090d;
+  --auth-glass: rgb(14 17 22 / 66%);
+  --auth-glass-edge: rgb(255 255 255 / 8%);
+  --auth-glass-highlight: rgb(255 255 255 / 6%);
+  --auth-field: rgb(7 9 13 / 60%);
+  --auth-grid: rgb(255 255 255 / 5%);
+  --auth-glow-lime: rgb(210 255 58 / 16%);
+  --auth-glow-cyan: rgb(34 211 238 / 18%);
+  --auth-glow-mint: rgb(124 92 255 / 14%);
+  --primary: #eef2f6;
+  --primary-foreground: #07090d;
+  --muted: #13171e;
+  --accent: #1b2028;
+  --accent-foreground: #eef2f6;
+  --input: rgb(255 255 255 / 14%);
+  --border: rgb(255 255 255 / 9%);
+  --ring: #22d3ee;
+}
+.yecai-auth[data-theme='dark'] .yecai-authPanel,
+.yecai-auth[data-theme='dark'] .yecai-authNav {
+  box-shadow:
+    0 30px 80px -36px rgb(0 0 0 / 70%),
+    inset 0 1px 0 var(--auth-glass-highlight);
+}
+
+@keyframes yecai-auth-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes yecai-auth-ambient {
+  from {
+    transform: translate3d(-1%, -1%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(2%, 1%, 0) scale(1.04);
+  }
+}
+@media (max-width: 900px) {
+  .yecai-authMain {
+    grid-template-columns: minmax(0, 480px);
+    justify-content: center;
+    gap: 32px;
+    width: min(100% - 48px, 520px);
+    padding-block: 36px 64px;
+  }
+  .yecai-authWelcome h1 {
+    font-size: clamp(42px, 7vw, 60px);
+    letter-spacing: -0.04em;
+  }
+  .yecai-authEyebrow {
+    margin-bottom: 14px;
+  }
+  .yecai-authDescription {
+    margin-top: 16px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 600px) {
+  .yecai-authHeader {
+    padding: 18px 20px;
+    gap: 12px;
+  }
+  .yecai-authBrand {
+    font-size: 19px;
+  }
+  .yecai-authNav {
+    padding: 3px;
+    gap: 0;
+    border-radius: 14px;
+  }
+  .yecai-authNav .yecai-authNavLink,
+  .yecai-authNavDivider {
+    display: none;
+  }
+  .yecai-authNav a {
+    padding: 8px;
+    font-size: 12px;
+  }
+  .yecai-authBack svg {
+    display: none;
+  }
+  .yecai-authMain {
+    width: calc(100% - 40px);
+    padding-block: 24px 40px;
+    gap: 26px;
+  }
+  .yecai-authPanel {
+    padding: 26px 22px;
+    border-radius: 22px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .yecai-auth::before,
+  .yecai-authWelcome,
+  .yecai-authPanel {
+    animation: none;
+    will-change: auto;
+  }
+  .yecai-authPanel button[type='submit'] {
+    transition: none;
+  }
+}

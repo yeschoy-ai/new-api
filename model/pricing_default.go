@@ -1,41 +1,43 @@
 package model
 
-import (
-	"strings"
-)
+import "strings"
 
-// 简化的供应商映射规则
-var defaultVendorRules = map[string]string{
-	"gpt":      "OpenAI",
-	"dall-e":   "OpenAI",
-	"whisper":  "OpenAI",
-	"o1":       "OpenAI",
-	"o3":       "OpenAI",
-	"claude":   "Anthropic",
-	"gemini":   "Google",
-	"moonshot": "Moonshot",
-	"kimi":     "Moonshot",
-	"chatglm":  "智谱",
-	"glm-":     "智谱",
-	"qwen":     "阿里巴巴",
-	"deepseek": "DeepSeek",
-	"abab":     "MiniMax",
-	"minimax":  "MiniMax",
-	"ernie":    "百度",
-	"spark":    "讯飞",
-	"hunyuan":  "腾讯",
-	"command":  "Cohere",
-	"@cf/":     "Cloudflare",
-	"360":      "360",
-	"yi":       "零一万物",
-	"jina":     "Jina",
-	"mistral":  "Mistral",
-	"grok":     "xAI",
-	"llama":    "Meta",
-	"doubao":   "字节跳动",
-	"kling":    "快手",
-	"jimeng":   "即梦",
-	"vidu":     "Vidu",
+// 简化的供应商映射规则。顺序即匹配优先级，避免包含多个关键词的模型
+// 因 Go map 遍历顺序不稳定而在不同刷新中得到不同供应商。
+var defaultVendorRules = []struct {
+	pattern    string
+	vendorName string
+}{
+	{pattern: "gpt", vendorName: "OpenAI"},
+	{pattern: "dall-e", vendorName: "OpenAI"},
+	{pattern: "whisper", vendorName: "OpenAI"},
+	{pattern: "o1", vendorName: "OpenAI"},
+	{pattern: "o3", vendorName: "OpenAI"},
+	{pattern: "claude", vendorName: "Anthropic"},
+	{pattern: "gemini", vendorName: "Google"},
+	{pattern: "moonshot", vendorName: "Moonshot"},
+	{pattern: "kimi", vendorName: "Moonshot"},
+	{pattern: "chatglm", vendorName: "智谱"},
+	{pattern: "glm-", vendorName: "智谱"},
+	{pattern: "qwen", vendorName: "阿里巴巴"},
+	{pattern: "deepseek", vendorName: "DeepSeek"},
+	{pattern: "abab", vendorName: "MiniMax"},
+	{pattern: "minimax", vendorName: "MiniMax"},
+	{pattern: "ernie", vendorName: "百度"},
+	{pattern: "spark", vendorName: "讯飞"},
+	{pattern: "hunyuan", vendorName: "腾讯"},
+	{pattern: "command", vendorName: "Cohere"},
+	{pattern: "@cf/", vendorName: "Cloudflare"},
+	{pattern: "360", vendorName: "360"},
+	{pattern: "yi", vendorName: "零一万物"},
+	{pattern: "jina", vendorName: "Jina"},
+	{pattern: "mistral", vendorName: "Mistral"},
+	{pattern: "grok", vendorName: "xAI"},
+	{pattern: "llama", vendorName: "Meta"},
+	{pattern: "doubao", vendorName: "字节跳动"},
+	{pattern: "kling", vendorName: "快手"},
+	{pattern: "jimeng", vendorName: "即梦"},
+	{pattern: "vidu", vendorName: "Vidu"},
 }
 
 // 供应商默认图标映射
@@ -76,14 +78,9 @@ func initDefaultVendorMapping(metaMap map[string]*Model, vendorMap map[int]*Vend
 			continue
 		}
 
-		// 匹配供应商
 		vendorID := 0
-		modelLower := strings.ToLower(modelName)
-		for pattern, vendorName := range defaultVendorRules {
-			if strings.Contains(modelLower, pattern) {
-				vendorID = getOrCreateVendor(vendorName, vendorMap)
-				break
-			}
+		if vendorName := defaultVendorName(modelName); vendorName != "" {
+			vendorID = getDisplayVendor(vendorName, vendorMap)
 		}
 
 		// 创建模型元数据
@@ -96,28 +93,56 @@ func initDefaultVendorMapping(metaMap map[string]*Model, vendorMap map[int]*Vend
 	}
 }
 
-// 查找或创建供应商
-func getOrCreateVendor(vendorName string, vendorMap map[int]*Vendor) int {
-	// 查找现有供应商
+func defaultVendorName(modelName string) string {
+	modelLower := strings.ToLower(modelName)
+	for _, rule := range defaultVendorRules {
+		if strings.Contains(modelLower, rule.pattern) {
+			return rule.vendorName
+		}
+	}
+	return ""
+}
+
+// Default vendor entries are presentation data. Reading pricing must never
+// recreate a deleted/merged database record.
+var defaultVendorDisplayIDs = map[string]int{
+	"360":        -1001,
+	"Anthropic":  -1002,
+	"Cloudflare": -1003,
+	"Cohere":     -1004,
+	"DeepSeek":   -1005,
+	"Google":     -1006,
+	"Jina":       -1007,
+	"Meta":       -1008,
+	"MiniMax":    -1009,
+	"Mistral":    -1010,
+	"Moonshot":   -1011,
+	"OpenAI":     -1012,
+	"Vidu":       -1013,
+	"xAI":        -1014,
+	"即梦":         -1015,
+	"字节跳动":       -1016,
+	"快手":         -1017,
+	"智谱":         -1018,
+	"百度":         -1019,
+	"腾讯":         -1020,
+	"讯飞":         -1021,
+	"阿里巴巴":       -1022,
+	"零一万物":       -1023,
+}
+
+func getDisplayVendor(vendorName string, vendorMap map[int]*Vendor) int {
 	for id, vendor := range vendorMap {
-		if vendor.Name == vendorName {
+		if strings.EqualFold(vendor.Name, vendorName) {
 			return id
 		}
 	}
-
-	// 创建新供应商
-	newVendor := &Vendor{
-		Name:   vendorName,
-		Status: 1,
-		Icon:   getDefaultVendorIcon(vendorName),
-	}
-
-	if err := newVendor.Insert(); err != nil {
+	id := defaultVendorDisplayIDs[vendorName]
+	if id == 0 {
 		return 0
 	}
-
-	vendorMap[newVendor.Id] = newVendor
-	return newVendor.Id
+	vendorMap[id] = &Vendor{Id: id, Name: vendorName, Status: 1, Icon: getDefaultVendorIcon(vendorName)}
+	return id
 }
 
 // 获取供应商默认图标

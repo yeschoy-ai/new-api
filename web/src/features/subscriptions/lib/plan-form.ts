@@ -24,38 +24,53 @@ import { parseQuotaFromDollars, quotaUnitsToDollars } from '@/lib/format'
 import type { SubscriptionPlan, PlanPayload } from '../types'
 
 export function getPlanFormSchema(t: TFunction) {
-  return z.object({
-    title: z.string().min(1, t('Please enter plan title')),
-    subtitle: z.string().optional(),
-    price_amount: z.coerce.number().min(0, t('Please enter amount')),
-    duration_unit: z.enum(['year', 'month', 'day', 'hour', 'custom']),
-    duration_value: z.coerce.number().min(1),
-    custom_seconds: z.coerce.number().min(0).optional(),
-    quota_reset_period: z.enum([
-      'never',
-      'daily',
-      'weekly',
-      'monthly',
-      'custom',
-    ]),
-    quota_reset_custom_seconds: z.coerce.number().min(0).optional(),
-    enabled: z.boolean(),
-    sort_order: z.coerce.number(),
-    allow_balance_pay: z.boolean(),
-    allow_wallet_overflow: z.boolean(),
-    max_purchase_per_user: z.coerce.number().min(0),
-    total_amount: z.coerce.number().min(0),
-    upgrade_group: z.string().optional(),
-    downgrade_group: z.string().optional(),
-    stripe_price_id: z.string().optional(),
-    creem_product_id: z.string().optional(),
-    waffo_pancake_product_id: z.string().optional(),
-  })
+  return z
+    .object({
+      partner_tenant_id: z.coerce.number().min(0),
+      title: z.string().min(1, t('Please enter plan title')),
+      subtitle: z.string().optional(),
+      price_amount: z.coerce.number().min(0, t('Please enter amount')),
+      duration_unit: z.enum(['year', 'month', 'day', 'hour', 'custom']),
+      duration_value: z.coerce.number().min(1),
+      custom_seconds: z.coerce.number().min(0).optional(),
+      quota_reset_period: z.enum([
+        'never',
+        'daily',
+        'weekly',
+        'monthly',
+        'custom',
+      ]),
+      quota_reset_custom_seconds: z.coerce.number().min(0).optional(),
+      enabled: z.boolean(),
+      sort_order: z.coerce.number(),
+      allow_balance_pay: z.boolean(),
+      allow_wallet_overflow: z.boolean(),
+      max_purchase_per_user: z.coerce.number().min(0),
+      total_amount: z.coerce.number().min(0),
+      requests_per_minute: z.coerce.number().int().min(0).max(1000000),
+      upgrade_group: z.string().optional(),
+      applicable_group: z.string().optional(),
+      downgrade_group: z.string().optional(),
+      stripe_price_id: z.string().optional(),
+      creem_product_id: z.string().optional(),
+      waffo_pancake_product_id: z.string().optional(),
+    })
+    .refine(
+      (values) =>
+        values.partner_tenant_id <= 0 ||
+        (values.price_amount > 0 &&
+          Number(values.price_amount.toFixed(2)) === values.price_amount),
+      {
+        path: ['price_amount'],
+        message: t('Enter a positive CNY amount with up to 2 decimal places'),
+      }
+    )
 }
 
 export type PlanFormValues = z.infer<ReturnType<typeof getPlanFormSchema>>
 
 export const PLAN_FORM_DEFAULTS: PlanFormValues = {
+  partner_tenant_id: 0,
   title: '',
   subtitle: '',
   price_amount: 0,
@@ -70,7 +85,9 @@ export const PLAN_FORM_DEFAULTS: PlanFormValues = {
   allow_wallet_overflow: true,
   max_purchase_per_user: 0,
   total_amount: 0,
+  requests_per_minute: 0,
   upgrade_group: '',
+  applicable_group: '',
   downgrade_group: '',
   stripe_price_id: '',
   creem_product_id: '',
@@ -78,10 +95,15 @@ export const PLAN_FORM_DEFAULTS: PlanFormValues = {
 }
 
 export function planToFormValues(plan: SubscriptionPlan): PlanFormValues {
+  // Tenant prices are CNY-only. Never carry a historical USD amount into the
+  // CNY editor: require the operator to enter a new positive price explicitly.
+  const requiresRepricing =
+    Number(plan.partner_tenant_id || 0) > 0 && plan.currency !== 'CNY'
   return {
+    partner_tenant_id: Number(plan.partner_tenant_id || 0),
     title: plan.title || '',
     subtitle: plan.subtitle || '',
-    price_amount: Number(plan.price_amount || 0),
+    price_amount: requiresRepricing ? 0 : Number(plan.price_amount || 0),
     duration_unit: plan.duration_unit || 'month',
     duration_value: Number(plan.duration_value || 1),
     custom_seconds: Number(plan.custom_seconds || 0),
@@ -93,7 +115,9 @@ export function planToFormValues(plan: SubscriptionPlan): PlanFormValues {
     allow_wallet_overflow: plan.allow_wallet_overflow !== false,
     max_purchase_per_user: Number(plan.max_purchase_per_user || 0),
     total_amount: quotaUnitsToDollars(Number(plan.total_amount || 0)),
+    requests_per_minute: Number(plan.requests_per_minute || 0),
     upgrade_group: plan.upgrade_group || '',
+    applicable_group: plan.applicable_group || '',
     downgrade_group: plan.downgrade_group || '',
     stripe_price_id: plan.stripe_price_id || '',
     creem_product_id: plan.creem_product_id || '',
@@ -102,23 +126,34 @@ export function planToFormValues(plan: SubscriptionPlan): PlanFormValues {
 }
 
 export function formValuesToPlanPayload(values: PlanFormValues): PlanPayload {
+  const isPartnerPlan = Number(values.partner_tenant_id || 0) > 0
   return {
     plan: {
       ...values,
+      partner_tenant_id: Number(values.partner_tenant_id || 0),
       price_amount: Number(values.price_amount || 0),
-      currency: 'USD',
-      duration_value: Number(values.duration_value || 0),
-      custom_seconds: Number(values.custom_seconds || 0),
-      quota_reset_period: values.quota_reset_period || 'never',
+      currency: isPartnerPlan ? 'CNY' : 'USD',
+      duration_unit: isPartnerPlan ? 'month' : values.duration_unit,
+      duration_value: isPartnerPlan ? 1 : Number(values.duration_value || 0),
+      custom_seconds: isPartnerPlan ? 0 : Number(values.custom_seconds || 0),
+      allow_balance_pay: isPartnerPlan ? false : values.allow_balance_pay,
+      allow_wallet_overflow: isPartnerPlan
+        ? false
+        : values.allow_wallet_overflow,
+      quota_reset_period: isPartnerPlan
+        ? 'monthly'
+        : values.quota_reset_period || 'never',
       quota_reset_custom_seconds:
-        values.quota_reset_period === 'custom'
+        !isPartnerPlan && values.quota_reset_period === 'custom'
           ? Number(values.quota_reset_custom_seconds || 0)
           : 0,
       sort_order: Number(values.sort_order || 0),
       max_purchase_per_user: Number(values.max_purchase_per_user || 0),
       total_amount: parseQuotaFromDollars(Number(values.total_amount || 0)),
-      upgrade_group: values.upgrade_group || '',
-      downgrade_group: values.downgrade_group || '',
+      requests_per_minute: Number(values.requests_per_minute || 0),
+      upgrade_group: isPartnerPlan ? '' : values.upgrade_group || '',
+      applicable_group: values.applicable_group || '',
+      downgrade_group: isPartnerPlan ? '' : values.downgrade_group || '',
     },
   }
 }
